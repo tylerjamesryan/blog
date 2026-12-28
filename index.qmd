@@ -14,7 +14,7 @@ Welcome to my personal website.
 
 ## Blog Posts
 
-Coming soon.
+- [Priors on Outcome Variance](published/recipes/linear-regression-w-prior-on-total-outcome-variance.html)
 
 ## Presentations
 
