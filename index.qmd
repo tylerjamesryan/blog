@@ -1,0 +1,21 @@
+---
+title: "Tyler James Ryan"
+format:
+  html:
+    theme: cosmo
+    embed-resources: true
+    toc: false
+editor: visual
+
+---
+## About
+
+Welcome to my personal website.
+
+## Blog Posts
+
+Coming soon.
+
+## Presentations
+
+- [Neural Networks with Torch](published/presentations/neural-networks-with-torch/neural-networks-with-torch_presentation.html)
