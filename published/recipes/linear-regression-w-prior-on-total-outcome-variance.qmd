@@ -1,0 +1,221 @@
+---
+title: "Linear Regression with Priors on Total Outcome Variance"
+format: html
+editor: visual
+---
+
+
+## Motivation
+
+In many applications, we have reasonable prior knowledge about the variability of an outcome but relatively little knowledge about how much variability individual predictors explain. For example, a survey score bounded between 1 and 5 has a maximum population variance of $\frac{(5-1)^2}{4} = 4$. Even when using a normal likelihood as an approximation, this information can inform our prior.
+
+Rather than specifying independent scale priors for regression coefficients and residual error, we specify a prior on total outcome variance and use a Dirichlet distribution to allocate it across model components. This approach is related to the R2-D2 prior but is parameterized in terms of total variance rather than residual variance and explained variance.
+
+## Model specification
+
+Consider a continuous predictor, a three-level categorical predictor, and their interaction. Let $\mathbf X_j$ denote the design matrix for predictor group $j$, with $j=1,2,3$.
+
+$$
+y_i \sim \mathcal N\left(a + \sum_{j=1}^3 \mathbf x_{ij}\boldsymbol\beta_j,\; \sigma_4^2\right).
+$$
+
+For an outcome bounded between $L$ and $U$, define the maximum variance and total variance budget as
+
+$$
+\tau_{\max}^2 = \frac{(U-L)^2}{4}, \qquad
+\rho \sim \operatorname{Beta}(1,1), \qquad
+\tau^2 = \rho\tau_{\max}^2,
+$$
+which implies that the estimated total variance $\tau^2 \leq \tau^2_{max}$.
+
+Allocate the variance budget across the three predictor groups and residual error:
+
+$$
+\boldsymbol\lambda \sim \operatorname{Dirichlet}(1,1,1,1), \qquad
+\sigma_j^2 = \tau^2\lambda_j, \quad j=1,\ldots,4.
+$$
+
+To account for differences in predictor scales and the number of coefficients in each group, define
+
+$$
+v_j = \sum_{h=1}^{k_j}\frac{1}{n}\sum_{i=1}^n (X_{ijh}-\bar X_{jh})^2.
+$$
+This normalization prevents the allocation of variance from being influenced by the number of levels in a categorical predictor or the scale of a continuous predictor. Consequently, $\tau^2$ represents the total expected outcome variance, and $\lambda_j$ represents the proportion of that variance allocated to the $j$th model component.
+
+The regression coefficients and intercept are assigned the following priors:
+
+$$
+\mathbf z_j \sim \mathcal N(\mathbf 0,\mathbf I_{k_j}), \qquad
+\boldsymbol\beta_j = \frac{\sigma_j}{\sqrt{v_j}}\mathbf z_j,
+$$
+
+$$
+a \sim \mathcal N\left(\frac{U+L}{2},\;\sqrt\frac{(U-L)^2}{4}\right).
+$$
+
+
+
+## Simulate example data
+
+```{r}
+meta_data <- function() {
+  n <- sample(10:200, 1)
+  x <- rnorm(n, 0, 1)
+  g <- sample(rep(1:3, length.out=n))
+
+  D <- data.frame(x=x, g=factor(g, levels=1:3))
+  X <- model.matrix(~ x * g, data=D, contrasts.arg=list(g=contr.sum))
+  X <- X[, -1, drop=FALSE]
+
+  state <- list(n=n, k=ncol(X), X=X, x=x, g=g, y_lower=1, y_upper=5)
+  
+  return(state)
+}
+
+parameters <- function(...) {
+  state <- c(...)
+  
+  with(
+    data=state, 
+    expr={
+      a <- rnorm(1, (y_upper + y_lower) / 2, 0.5)
+      b <- rnorm(k, 0, 0.5)
+      sigma <- rexp(1, 2)
+      
+      c(state, list(a=a, b=b, sigma=sigma))
+    }
+  )
+}
+
+generative_model <- function(...) {
+  state <- c(...)
+  
+  with(
+    data=state, 
+    expr={
+      mu <- a + X %*% b
+      y <- rnorm(n, mu, sigma)
+      y <- pmin(pmax(y, y_lower), y_upper)
+      
+      c(state, list(y=y))
+    }
+  )
+}
+
+simulator <- function() {
+  meta_data() |>
+    parameters() |>
+    generative_model()
+}
+
+set.seed(2026)
+data <- simulator()
+```
+
+
+## Stan model
+
+```{r}
+code <- "
+data {
+  int n;
+  int k;
+  real y_lower;
+  real y_upper;
+  matrix[n,k] X;
+  vector<lower=y_lower, upper=y_upper>[n] y;
+}
+
+transformed data {
+  real a_m = (y_upper + y_lower) / 2;
+  real a_s = (y_upper - y_lower) / 4;
+  real tau_sq_max = square(y_upper - y_lower) / 4;
+  vector[4] ones = ones_vector(4);
+  vector[3] v;
+
+  // Total predictor variance within each component
+  v[1] = variance(X[,1]);
+  v[2] = variance(X[,2]) + variance(X[,3]);
+  v[3] = variance(X[,4]) + variance(X[,5]);
+  v *= (n - 1.0) / n; // rescale for population variance
+
+}
+
+parameters {
+  real a;
+  vector[k] z;
+  real<lower=0, upper=1> rho;
+  simplex[4] lambda;
+}
+
+transformed parameters {
+  real tau_sq = tau_sq_max * rho;
+  vector[4] sigma = sqrt(tau_sq * lambda);
+  vector[k] b;
+
+  b[1] = z[1] * sigma[1] / sqrt(v[1]);
+  b[2:3] = z[2:3] * sigma[2] / sqrt(v[2]);
+  b[4:5] = z[4:5] * sigma[3] / sqrt(v[3]);
+}
+
+model {
+  a ~ normal(a_m, a_s);
+  z ~ normal(0, 1);
+  rho ~ beta(1, 1);
+  lambda ~ dirichlet(ones);
+  
+  y ~ normal(a + X*b, sigma[4]);
+}
+"
+```
+
+## Fit the model
+
+```{r}
+library(cmdstanr)
+
+model <- cmdstan_model(
+  stan_file=write_stan_file(code)
+)
+
+stan_data <- data[c("n", "k", "X", "y", "y_lower", "y_upper")]
+
+fit <- model$sample(
+  data=stan_data,
+  chains=4,
+  parallel_chains=4,
+  seed=2026
+)
+
+fit$summary(c("a", "b", "tau_sq", "lambda", "sigma"))
+```
+
+The posterior of `tau_sq` describes the variance budget, while `lambda` describes its allocation to the continuous predictor, categorical predictor, interaction, and residual error, respectively. These weights are not necessarily realized proportions of explained variance. In the generated quantities you could calculate,
+
+```{r echo=TRUE, eval=FALSE, include=FALSE}
+"
+generated quantities {
+  real R2 = variance(X*b) / (variance(X*b) + sigma[4]^2);
+}
+"
+```
+
+
+If you had a model $R^2$ value (or posterior) from another study, say $\bar{R^2}= 0.60$, you could define the prior on $\lambda$ as
+
+$$
+\pi = \left [\frac{.60}{3}, \frac{.60}{3}, \frac{.60}{3}, .40 \right] \\
+\lambda \sim \operatorname{Dirichlet}(\pi\kappa)
+$$
+
+where $\kappa$ is some positive value determining the concentration of the prior. The variance for the dirichlet distribution is,
+
+$$ 
+\operatorname{Var}(\lambda) = \frac{\pi(1-\pi)}{\kappa + 1}
+$$
+
+If you have an estimate for the variance of $R^2$, $\operatorname{Var}(R^2)$, you can solve for $\kappa$,
+
+$$
+\kappa = \frac{\bar{R^2} (1-\bar{R^2})}{\operatorname{Var}(R^2)} - 1
+$$

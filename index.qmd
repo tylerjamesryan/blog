@@ -2,7 +2,7 @@
 title: "Tyler James Ryan"
 format:
   html:
-    theme: cosmo
+    theme: sandstone
     embed-resources: true
     toc: false
 editor: visual
