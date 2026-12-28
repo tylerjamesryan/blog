@@ -1,0 +1,1578 @@
+---
+title: "Neural Networks with Torch"
+format: 
+  revealjs:
+    code-block-height: 550px
+    chalkboard: true
+
+execute: 
+  eval: true
+  echo: false
+editor: visual
+---
+
+# Intro to Neural Networks
+
+## Prediction
+
+- Outcome $y$
+- Predictor $X$
+- $y$ and $X$ are related to one another by some function $f(x)$
+  - $f$ takes $X$ as an input and produces $y$
+  - $f$ *maps* $X$ onto $y$ (i.e. $f : X \rightarrow y$)
+- Goal of prediction is to find an approximation of $f$
+  - so that our predictions come close to the actual outcome
+  - $\hat{f}(x)$
+
+## Linear Regression
+
+- We have an outcome $y$ and one or several predictors $X$
+- Approximate $f$ with a *linear combination* of the predictors
+  - $\hat{f}(X) =  a + Xb = \hat{y}$
+  - assume Normally distributed errors
+- Find values for $a$ and $b$ so as to minimize the sum-of-squared residuals $\sum^n_{i=1}(y_i-\hat{y}_i)^2$
+  - i.e. least squares method
+  - also known as loss or error
+
+## An example function {auto-animate="true"}
+
+::::: columns
+::: {.column width="50%"}
+```{r}
+#| eval: false
+#| echo: true
+f <- function(x) {
+  mu <- sin(x/5) * cos(2*x)
+  mu[x < -2.5] <- mu[x < -2.5] - 3
+  mu[x > 2.5] <- mu[x > 2.5] - 6
+  
+  return(mu)
+}
+```
+:::
+
+::: {.r-fit-text .column width="50%"}
+$$\begin{aligned}
+f(x) = & 
+\begin{cases}\sin{\frac{x}{5}} \cdot \cos{2x} - 3 & \text{if} \ x < -2.5 \\ 
+\sin{\frac{x}{5}} \cdot \cos{2x} - 6 & \text{if} \ x > 2.5 \\
+\sin{\frac{x}{5}} \cdot \cos{2x} & \text{otherwise} \\ 
+\end{cases} \\\\
+\end{aligned}$$
+:::
+:::::
+
+## An example function {auto-animate="true"}
+
+::::: columns
+::: {.column width="50%"}
+```{r}
+#| echo: true
+#| eval: true
+f <- function(x) {
+  mu <- sin(x/5) * cos(2*x)
+  mu[x < -2.5] <- mu[x < -2.5] - 3
+  mu[x > 2.5] <- mu[x > 2.5] - 6
+  
+  return(mu)
+}
+
+simulate_data <- function(n_obs) {
+  x <- runif(n_obs, -10, 10)
+  sigma <- 1/10
+  e <- rnorm(n_obs, 0, sigma)
+  y <- f(x) + e 
+  
+  return(list(X=x, y=y))
+}
+```
+:::
+
+::: {.r-fit-text .column width="50%"}
+$$\begin{aligned}
+f(x) = & 
+\begin{cases}\sin{\frac{x}{5}} \cdot \cos{2x} - 3 & \text{if} \ x < -2.5 \\ 
+\sin{\frac{x}{5}} \cdot \cos{2x} - 6 & \text{if} \ x > 2.5 \\
+\sin{\frac{x}{5}} \cdot \cos{2x} & \text{otherwise} \\ 
+\end{cases} \\
+\\
+\\
+\\
+\epsilon \sim & \text{Normal}(0, \sigma) \\
+y = & f(x) + \epsilon
+\end{aligned}$$
+:::
+:::::
+
+## An example function {auto-animate="true"}
+
+::::: columns
+::: {.column width="50%"}
+```{r}
+#| echo: true
+#| eval: false
+f <- function(x) {
+  mu <- sin(x/5) * cos(2*x)
+  mu[x < -2.5] <- mu[x < -2.5] - 3
+  mu[x > 2.5] <- mu[x > 2.5] - 6
+  
+  return(mu)
+}
+
+simulate_data <- function(n_obs) {
+  x <- runif(n_obs, -10, 10)
+  sigma <- 1/10
+  e <- rnorm(n_obs, 0, sigma)
+  y <- f(x) + e 
+  
+  return(list(X=x, y=y))
+}
+
+data <- simulate_data(500)
+with(data, plot(X, y, lwd=2))
+```
+:::
+
+::: {.r-fit-text .column width="50%"}
+$$\begin{aligned}
+f(x) = & 
+\begin{cases}\sin{\frac{x}{5}} \cdot \cos{2x} - 3 & \text{if} \ x < -2.5 \\ 
+\sin{\frac{x}{5}} \cdot \cos{2x} - 6 & \text{if} \ x > 2.5 \\
+\sin{\frac{x}{5}} \cdot \cos{2x} & \text{otherwise} \\ 
+\end{cases} \\
+\\
+\\
+\\
+\epsilon \sim & \text{Normal}(0, \sigma) \\
+y = & f(x) + \epsilon
+\end{aligned}
+\\
+\\
+\\$$
+
+```{r}
+#| eval: true
+#| echo: false
+data <- simulate_data(500)
+with(data, plot(X, y, lwd=2))
+```
+:::
+:::::
+
+## Using Linear Regression
+
+```{r}
+#| echo: true
+#| eval: false
+fit <- lm(y ~ X, data=data)
+newdata = data.frame(X=seq(-10, 10, .01))
+newdata$y <- predict(fit, newdata=newdata)
+
+with(data, plot(X, y, lwd=2))
+with(newdata, lines(X, y, lwd=5, col="darkgrey"))
+```
+
+## Using Linear Regression
+
+```{r}
+#| eval: true
+#| echo: false
+R2 <- function(yhat, y) {
+  SST <- sum((y-mean(y))^2)
+  SSE <- sum((y-yhat)^2)
+  1-(SSE/SST)
+}
+
+fit <- lm(y ~ X, data=data)
+newdata = data.frame(X=seq(-10, 10, .01))
+newdata$y <- predict(fit, newdata=newdata)
+yhat <- predict(fit)
+mb <- round(mean(yhat - data$y), 2)
+mb <- ifelse(zapsmall(mb) == 0, "0.00", mb)
+rmse <- round(sqrt(mean((yhat - data$y)^2)),2)
+r2 <- round(R2(yhat, data$y), 2)
+
+with(data, plot(X, y, lwd=2))
+with(newdata, lines(X, y, lwd=5, col="darkgrey"))
+
+label <- paste0("Mean bias: ", mb, ", RMSE: ", rmse)
+text(-5, -6, label, cex=2)
+
+label <- bquote(R^2 == .(r2))
+text(5, -1, label, cex=2)
+
+```
+
+## Neural Network Basics
+
+- A model that performs a set of operations on the predictor(s)
+- Maps $x$s to $y$s by approximating some function $f(x)$
+- Universal function approximators
+
+## Torch
+
+::::: columns
+::: {.column width="50%"}
+- One of many frameworks for building Neural Networks
+  - Developed in 2002
+  - Ported to python as Pytorch in 2017
+    - <https://pytorch.org>
+  - R implementation
+    - <https://torch.mlverse.org/>
+:::
+
+::: {.column width="50%"}
+![](images/pytorch-logo-01.jpg)
+:::
+:::::
+
+## Installation
+
+- Installation Guide
+  - <https://torch.mlverse.org/docs/articles/installation>
+  - Need to install GPU toolkit if using GPU
+
+```{r}
+#| echo: true
+#| eval: false
+install.packages("torch")
+```
+
+- This should install the necessary libraries
+
+- Should take a few minutes
+
+- Load package when ready
+
+```{r}
+#| eval: true
+#| echo: true
+library(torch)
+```
+
+## Neural Network Module {auto-animate="true"}
+
+- Tells R how to build the structure of our model
+
+```{r}
+#| echo: true
+#| eval: false
+MyNeuralNetwork <- nn_module(
+  initialize = function(...) {
+    # components of model
+  },
+  
+  forward = function(...) {
+    # network architecture
+    return(...)
+  }
+)
+```
+
+## Neural Network Module {auto-animate="true"}
+
+```{r}
+#| eval: false
+#| echo: true
+initialize = function(...) {
+  # components of model
+}
+```
+
+## Nodes (Neurons)
+
+- A mathematical operation performed on some input
+- Often just a linear transformation
+
+$$N(x) = a + bx$$
+
+- $a$ and $b$ are parameters for the model to 'learn' from the data
+  - "bias" and "weight" parameters, respectively
+
+## Layers
+
+- Clusters of nodes
+  - 1 to $\infty$ number of nodes (in theory)
+- Inputs go to each node
+- Each node applies some mathematical transformation
+- Each node produces its own output
+- We will use
+  - Fully connected
+    - all nodes in one layer connect to all nodes in next layer
+  - Linear
+
+## Example {auto-animate="true"}
+
+::::: columns
+::: {.r-fit-text .column width="60%"}
+- 2 inputs fed into a layer of 3 nodes
+  - $N_1(x_1, x_2)=a_1 + b_{11}x_1 + b_{12}x_2$
+  - $N_2(x_1, x_2)=a_2 + b_{21}x_1 + b_{22}x_2$
+  - $N_3(x_1, x_2)=a_3 + b_{31}x_1 + b_{32}x_2$
+  - $3$ bias parameters $+ 3 \times 2$ weight parameters
+  - 9 total parameters for layer 1
+:::
+
+::: {.column width="40%"}
+```{dot}
+//| fig-width: 3
+digraph example_layer {
+
+  subgraph layer1 {
+      cluster=true
+      style=filled;
+      color=lightgrey;
+      
+      node [style=filled, color=white, shape=circle];
+      edge [style=invis];
+      
+      node12 [label="Layer 1\nNode 2"];
+      node11 [label="Layer 1\nNode 1"];
+      node13 [label="Layer 1\nNode 3"];
+      
+      {rank=source node11  node12 node13}
+  }
+  
+  
+  X1[shape=square, height=1]
+  X2[shape=square, height=1]
+  
+  X1 -> node11
+  X1 -> node12
+  X1 -> node13
+  
+  X2 -> node11
+  X2 -> node12
+  X2 -> node13
+  
+  rankdir=LR
+}
+```
+:::
+:::::
+
+## Example {auto-animate="true"}
+
+::::: columns
+::: {.r-fit-text .column width="60%"}
+- Outputs (3) feed into next layer
+  - each output from layer 1 becomes an input for each node in layer 2
+  - "Fully connected"
+  - $N(x_1, x_2, x_3)=a + b_{1}x_1 + b_{2}x_2 + b_{3}x_3$
+  - Layer 2 has $3$ (bias) $+ 3\times 3$ (weights) $=12$ parameters
+- Networks can grow very large with additional nodes and layers
+  - A small layer with 50 nodes connected to a another 50 node layer
+  - $50 + 50 \times 50 = 2,550$ parameters
+:::
+
+::: {.column width="40%"}
+```{dot}
+//| fig-width: 3
+digraph example_layer {
+
+  subgraph layer1 {
+      cluster=true
+      style=filled;
+      color=lightgrey;
+      
+      node [style=filled, color=white, shape=circle];
+      edge [style=invis];
+      
+      node11 [label="Layer 1\nNode 1"];
+      node13 [label="Layer 1\nNode 3"];
+      node12 [label="Layer 1\nNode 2"];
+      
+      {rank=source node11  node12 node13}
+  }
+  
+  subgraph layer2 {
+      cluster=true
+      style=filled;
+      color=lightgrey;
+      
+      node [style=filled, color=white, shape=circle label="Layer 2\nNode 2"] node22
+      node [style=filled, color=white, shape=circle label="Layer 2\nNode 1"] node21
+      node [style=filled, color=white, shape=circle label="Layer 2\nNode 3"] node23
+      
+      {rank=source node21  node22 node23}
+  }
+  
+    node11 -> {node21 node22 node23}
+    node12 -> {node21 node22 node23}
+    node13 -> {node21 node22 node23}
+    
+    rankdir=LR
+}
+```
+:::
+:::::
+
+## Neural Network Module {auto-animate="true"}
+
+```{r}
+#| eval: false
+#| echo: true
+initialize = function(...) {
+  # components of model
+}
+```
+
+- Need to know
+  - How many inputs (i.e. predictors)?
+  - How many nodes for the layers?
+    - Could be different or same for each
+  - How many outputs (i.e. outcomes)?
+
+## Neural Network Module {auto-animate="true"}
+
+```{r}
+#| eval: false
+#| echo: true
+initialize = function(input_dim, hidden_dim, output_dim) {
+  # components of model
+}
+```
+
+- Need to know
+  - How many inputs (i.e. predictors)?
+  - How many nodes for the layers?
+    - Could be different or same for each
+  - How many outputs (i.e. outcomes)?
+
+## Neural Network Module {auto-animate="true"}
+
+```{r}
+#| eval: false
+#| echo: true
+initialize = function(input_dim, hidden_dim, output_dim) {
+  self$input_dim=input_dim
+  self$hidden_dim=hidden_dim
+  self$output_dim=output_dim
+}
+```
+
+- `self` refers to the model we will create
+  - holds information and components for building network
+- Assign `input_dim`, `hidden_dim`, and `output_dim` to `self`
+
+## Neural Network Module {auto-animate="true"}
+
+```{r}
+#| eval: false
+#| echo: true
+initialize = function(input_dim, hidden_dim, output_dim) {
+  self$input_dim=input_dim
+  self$hidden_dim=hidden_dim
+  self$output_dim=output_dim
+  self$input_layer=nn_linear(input_dim, hidden_dim)
+  self$hidden_layer=nn_linear(hidden_dim, hidden_dim)
+  self$output_layer=nn_linear(hidden_dim, output_dim)
+}
+```
+
+- Assign layers to the model
+  - How many and what kind?
+
+## Neural Network Module
+
+```{r}
+#| eval: false
+#| echo: true
+#| code-line-numbers: "5"
+initialize = function(input_dim, hidden_dim, output_dim) {
+  self$input_dim=input_dim
+  self$hidden_dim=hidden_dim
+  self$output_dim=output_dim
+  self$input_layer=nn_linear(input_dim, hidden_dim)
+  self$hidden_layer=nn_linear(hidden_dim, hidden_dim)
+  self$output_layer=nn_linear(hidden_dim, output_dim)
+}
+```
+
+- First Layer (input layer)
+- Fully connected linear layer `nn_linear()`
+  - Input dimensions equal to number of predictors
+  - Output dimensions equal to number of nodes in layer
+
+## Neural Network Module
+
+```{r}
+#| eval: false
+#| echo: true
+#| code-line-numbers: "6"
+initialize = function(input_dim, hidden_dim, output_dim) {
+  self$input_dim=input_dim
+  self$hidden_dim=hidden_dim
+  self$output_dim=output_dim
+  self$input_layer=nn_linear(input_dim, hidden_dim)
+  self$hidden_layer=nn_linear(hidden_dim, hidden_dim)
+  self$output_layer=nn_linear(hidden_dim, output_dim)
+}
+```
+
+- Second Layer (hidden layer)
+- Fully connected linear layer
+  - Input dimensions equal to number of outputs from previous layer
+  - Output dimensions equal to number of nodes in current layer
+
+## Neural Network Module {auto-animate="true"}
+
+```{r}
+#| eval: false
+#| echo: true
+#| code-line-numbers: "7"
+initialize = function(input_dim, hidden_dim, output_dim) {
+  self$input_dim=input_dim
+  self$hidden_dim=hidden_dim
+  self$output_dim=output_dim
+  self$input_layer=nn_linear(input_dim, hidden_dim)
+  self$hidden_layer=nn_linear(hidden_dim, hidden_dim)
+  self$output_layer=nn_linear(hidden_dim, output_dim)
+}
+```
+
+- Final Layer (output layer)
+- Fully connected linear layer
+  - Input dimensions equal to number of outputs from previous layer
+  - Output dimensions equal to number of outputs
+
+## Activation Functions
+
+::::: columns
+::: {.r-fit-text .column width="60%"}
+- A mathematical operation performed on some input
+- Typically the outputs of a layer
+- Typically a *non-linear* transformation
+- "Squishes" inputs
+- Effectively turns nodes on and off
+:::
+
+::: {.column width="40%"}
+```{dot}
+//| fig-width: 3
+digraph example_layer {
+  rankdir="LR"
+  subgraph layer1 {
+      cluster=true
+      style=filled;
+      color=lightgrey;
+      
+      node [style=filled, fillcolor=white, shape=circle label="Node 1"] node1
+      node [style=filled, fillcolor=white, shape=circle label="Node 3"] node2
+      node [style=filled, fillcolor=white, shape=circle label="Node 2"] node3
+      
+  }
+    X1[shape=square, height=1]
+    X2[shape=square, height=1]
+    A[shape=diamond, label="A"]
+    
+    X1 -> node1
+    X1 -> node2
+    X1 -> node3
+    
+    X2 -> node1
+    X2 -> node2
+    X2 -> node3
+    
+    node1 -> A
+    node2 -> A
+    node3 -> A
+}
+```
+:::
+:::::
+
+## ReLU
+
+- Rectified Linear Unit $$\text{ReLU}(x) = 
+  \begin{cases}
+  0 & \text{if} \ x \leq 0 \\
+  x & \text{otherwise}
+  \end{cases} =
+  \frac{|x|+x}{2}$$
+
+```{r}
+#| eval: true
+#| echo: false
+relu <- function(x) (abs(x) + x) / 2
+x <- seq(-5, 5, .01)
+par(mar=c(4,6,4,4))
+plot(x, relu(x), lwd=4, xlab="X", ylab="ReLU(x)", xaxt="n", yaxt="n",
+     cex.lab=2)
+axis(1, at=-5:5, cex.axis=2)
+axis(2, at=-5:5, cex.axis=2)
+abline(v=0, lty=2)
+par(mar=c(4,4,4,4))
+```
+
+## Activation Functions {auto-animate="true"}
+
+```{dot}
+digraph example_layer {
+  rankdir="LR"
+  subgraph s1 {
+    cluster=true
+    style=filled
+    color=lightgrey
+    node1 [style=filled, fillcolor=white, shape=circle, label="Node 1"]
+    node2 [style=filled, fillcolor=white, shape=circle, label="Node 2"]
+    node3 [style=filled, fillcolor=white, shape=circle, label="Node 3"]
+}
+    
+    A[shape=diamond, label="ReLU"]
+    out[shape=plaintext, label="5.0"]
+    
+    node1 -> A [label="5"]
+    node2 -> A [label="-7.5", color="#FFFFFF00", fontcolor="#FFFFFF00"]
+    node3 -> A [label="0.1", color="#FFFFFF00", fontcolor="#FFFFFF00"]
+    
+    A -> out
+    
+}
+```
+
+## Activation Functions {auto-animate="true"}
+
+```{dot}
+digraph example_layer {
+  rankdir="LR"
+  subgraph s1 {
+    cluster=true
+    style=filled
+    color=lightgrey
+    node1 [style=filled, fillcolor=white, shape=circle, label="Node 1"]
+    node2 [style=filled, fillcolor=white, shape=circle, label="Node 2"]
+    node3 [style=filled, fillcolor=white, shape=circle, label="Node 3"]
+}
+    
+    A[shape=diamond, label="ReLU"]
+    out[shape=plaintext, label="0"]
+    
+    node1 -> A [label="5", color="#FFFFFF00", fontcolor="#FFFFFF00"]
+    node2 -> A [label="-7.5"]
+    node3 -> A [label="0.1", color="#FFFFFF00", fontcolor="#FFFFFF00"]
+    
+    A -> out
+    
+}
+```
+
+## Activation Functions {auto-animate="true"}
+
+```{dot}
+digraph example_layer {
+  rankdir="LR"
+  subgraph s1 {
+    cluster=true
+    style=filled
+    color=lightgrey
+    node1 [style=filled, fillcolor=white, shape=circle, label="Node 1"]
+    node2 [style=filled, fillcolor=white, shape=circle, label="Node 2"]
+    node3 [style=filled, fillcolor=white, shape=circle, label="Node 3"]
+}
+    
+    A[shape=diamond, label="ReLU"]
+    out[shape=plaintext, label="0.1"]
+    
+    node1 -> A [label="5", color="#FFFFFF00", fontcolor="#FFFFFF00"]
+    node2 -> A [label="-7.5", color="#FFFFFF00", fontcolor="#FFFFFF00"]
+    node3 -> A [label="0.1"]
+    
+    A -> out
+    
+}
+```
+
+## Neural Network Module {auto-animate="true"}
+
+```{r}
+#| eval: false
+#| echo: true
+initialize = function(input_dim, hidden_dim, output_dim) {
+  self$input_dim=input_dim
+  self$hidden_dim=hidden_dim
+  self$output_dim=output_dim
+  self$input_layer=nn_linear(input_dim, hidden_dim)
+  self$hidden_layer=nn_linear(hidden_dim, hidden_dim)
+  self$output_layer=nn_linear(hidden_dim, output_dim)
+}
+```
+
+## Neural Network Module {auto-animate="true"}
+
+```{r}
+#| eval: false
+#| echo: true
+#| code-line-numbers: "8"
+initialize = function(input_dim, hidden_dim, output_dim) {
+  self$input_dim=input_dim
+  self$hidden_dim=hidden_dim
+  self$output_dim=output_dim
+  self$input_layer=nn_linear(input_dim, hidden_dim)
+  self$hidden_layer=nn_linear(hidden_dim, hidden_dim)
+  self$output_layer=nn_linear(hidden_dim, output_dim)
+  self$ReLU=nn_relu()
+}
+```
+
+- Assign an activation function
+- ReLU `nn_relu()`
+
+## Network Network Module {auto-animate="true"}
+
+```{r}
+#| echo: true
+#| eval: false
+MyNeuralNetwork <- nn_module(
+  initialize = function(...) {
+    # components of model
+  },
+  
+  forward = function(...) {
+    # network architecture
+    return(...)
+  }
+)
+```
+
+## Network Network Module {auto-animate="true"}
+
+```{r}
+#| echo: true
+#| eval: false
+MyNeuralNetwork <- nn_module(
+  initialize = function(input_dim, hidden_dim, output_dim) {
+    self$input_dim=input_dim
+    self$hidden_dim=hidden_dim
+    self$output_dim=output_dim
+    self$input_layer=nn_linear(input_dim, hidden_dim)
+    self$hidden_layer=nn_linear(hidden_dim, hidden_dim)
+    self$output_layer=nn_linear(hidden_dim, output_dim)
+    self$ReLU=nn_relu()
+  },
+  
+  forward = function(...) {
+    # network architecture
+    return(...)
+  }
+)
+```
+
+## Network Architecture {auto-animate="true"}
+
+```{r}
+#| echo: true
+#| eval: false
+#| code-line-numbers: "12-15"
+MyNeuralNetwork <- nn_module(
+  initialize = function(input_dim, hidden_dim, output_dim) {
+    self$input_dim=input_dim
+    self$hidden_dim=hidden_dim
+    self$output_dim=output_dim
+    self$input_layer=nn_linear(input_dim, hidden_dim)
+    self$hidden_layer=nn_linear(hidden_dim, hidden_dim)
+    self$output_layer=nn_linear(hidden_dim, output_dim)
+    self$ReLU=nn_relu()
+  },
+  
+  forward = function(...) {
+    # network architecture
+    return(...)
+  }
+)
+```
+
+## Network Architecture
+
+- Defines how predictor inputs navigate through the network and what operations are performed on them
+  - controls the flow of information
+
+```{dot}
+digraph feed_forward_network {
+    rankdir="LR"
+    input [shape=rect height=2 label="Input Layer"]
+    relu1 [shape=square label="ReLU"]
+    hidden [shape=rect height=2 label="Hidden Layer"]
+    relu2 [shape=square label="ReLU"]
+    output [shape=rect height=2 label="Output Layer"]
+    X[shape=square, height=0]
+    y[shape=square, height=0]
+    
+    X -> input -> relu1 -> hidden -> relu2 -> output -> y
+}
+```
+
+## Network Architecture {auto-animate="true"}
+
+```{r}
+#| echo: true
+#| eval: false
+#| code-line-numbers: "12-15"
+MyNeuralNetwork <- nn_module(
+  initialize = function(...) {
+    self$input_dim=input_dim
+    self$hidden_dim=hidden_dim
+    self$output_dim=output_dim
+    self$input_layer=nn_linear(input_dim, hidden_dim)
+    self$hidden_layer=nn_linear(hidden_dim, hidden_dim)
+    self$output_layer=nn_linear(hidden_dim, output_dim)
+    self$ReLU=nn_relu()
+  },
+  
+  forward = function(...) {
+    # network architecture
+    return(...)
+  }
+)
+```
+
+## Network Architecture {auto-animate="true"}
+
+```{r}
+#| echo: true
+#| eval: false
+forward = function(...) {
+  # network architecture
+  return(...)
+}
+```
+
+```{dot}
+digraph feed_forward_network {
+    rankdir="LR"
+    input [shape=rect height=2 label="Input Layer", color="#00000055", fontcolor="#00000055"]
+    relu1 [shape=square label="ReLU", color="#00000055", fontcolor="#00000055"]
+    hidden [shape=rect height=2 label="Hidden Layer", color="#00000055", fontcolor="#00000055"]
+    relu2 [shape=square label="ReLU", color="#00000055", fontcolor="#00000055"]
+    output [shape=rect height=2 label="Output Layer", color="#00000055", fontcolor="#00000055"]
+    X[shape=square, height=0, color="#00000055", fontcolor="#00000055"]
+    y[shape=square, height=0, color="#00000055", fontcolor="#00000055"]
+    
+    X -> input -> relu1 -> hidden -> relu2 -> output -> y [color="#00000055", fontcolor="#00000055"]
+}
+```
+
+## Network Architecture {auto-animate="true"}
+
+```{r}
+#| echo: true
+#| eval: false
+forward = function(x) {
+  # network architecture
+  return(...)
+}
+```
+
+```{dot}
+digraph feed_forward_network {
+    rankdir="LR"
+    input [shape=rect height=2 label="Input Layer", color="#00000055", fontcolor="#00000055"]
+    relu1 [shape=square label="ReLU", color="#00000055", fontcolor="#00000055"]
+    hidden [shape=rect height=2 label="Hidden Layer", color="#00000055", fontcolor="#00000055"]
+    relu2 [shape=square label="ReLU", color="#00000055", fontcolor="#00000055"]
+    output [shape=rect height=2 label="Output Layer", color="#00000055", fontcolor="#00000055"]
+    X[shape=square, height=0]
+    y[shape=square, height=0, color="#00000055", fontcolor="#00000055"]
+    
+    X -> input -> relu1 -> hidden -> relu2 -> output -> y [color="#00000055", fontcolor="#00000055"]
+}
+```
+
+## Network Architecture {auto-animate="true"}
+
+```{r}
+#| echo: true
+#| eval: false
+forward = function(x) {
+  x = self$input_layer(x)
+    
+  return(...)
+}
+```
+
+```{dot}
+digraph feed_forward_network {
+    rankdir="LR"
+    input [shape=rect height=2 label="Input Layer"]
+    relu1 [shape=square label="ReLU", color="#00000055", fontcolor="#00000055"]
+    hidden [shape=rect height=2 label="Hidden Layer", color="#00000055", fontcolor="#00000055"]
+    relu2 [shape=square label="ReLU", color="#00000055", fontcolor="#00000055"]
+    output [shape=rect height=2 label="Output Layer", color="#00000055", fontcolor="#00000055"]
+    X[shape=square, height=0]
+    y[shape=square, height=0, color="#00000055", fontcolor="#00000055"]
+    
+    X -> input
+    input -> relu1 -> hidden -> relu2 -> output -> y [color="#00000055", fontcolor="#00000055"]
+}
+```
+
+## Network Architecture {auto-animate="true"}
+
+```{r}
+#| echo: true
+#| eval: false
+forward = function(x) {
+  x = self$input_layer(x)
+  x = self$ReLU(x)
+  
+  return(...)
+}
+```
+
+```{dot}
+digraph feed_forward_network {
+    rankdir="LR"
+    input [shape=rect height=2 label="Input Layer"]
+    relu1 [shape=square label="ReLU"]
+    hidden [shape=rect height=2 label="Hidden Layer", color="#00000055", fontcolor="#00000055"]
+    relu2 [shape=square label="ReLU", color="#00000055", fontcolor="#00000055"]
+    output [shape=rect height=2 label="Output Layer", color="#00000055", fontcolor="#00000055"]
+    X[shape=square, height=0]
+    y[shape=square, height=0, color="#00000055", fontcolor="#00000055"]
+    
+    X -> input -> relu1
+    relu1 -> hidden -> relu2 -> output -> y [color="#00000055", fontcolor="#00000055"]
+}
+```
+
+## Network Architecture {auto-animate="true"}
+
+```{r}
+#| echo: true
+#| eval: false
+forward = function(x) {
+  x = self$input_layer(x)
+  x = self$ReLU(x)
+  x = self$hidden_layer(x)
+  
+  return(...)
+}
+```
+
+```{dot}
+digraph feed_forward_network {
+    rankdir="LR"
+    input [shape=rect height=2 label="Input Layer"]
+    relu1 [shape=square label="ReLU"]
+    hidden [shape=rect height=2 label="Hidden Layer"]
+    relu2 [shape=square label="ReLU", color="#00000055", fontcolor="#00000055"]
+    output [shape=rect height=2 label="Output Layer", color="#00000055", fontcolor="#00000055"]
+    X[shape=square, height=0]
+    y[shape=square, height=0, color="#00000055", fontcolor="#00000055"]
+    
+    X -> input -> relu1 -> hidden
+    hidden -> relu2 -> output -> y [color="#00000055", fontcolor="#00000055"]
+}
+```
+
+## Network Architecture {auto-animate="true"}
+
+```{r}
+#| echo: true
+#| eval: false
+forward = function(x) {
+  x = self$input_layer(x)
+  x = self$ReLU(x)
+  x = self$hidden_layer(x)
+  x = self$ReLU(x)
+  
+  return(...)
+}
+```
+
+```{dot}
+digraph feed_forward_network {
+    rankdir="LR"
+    input [shape=rect height=2 label="Input Layer"]
+    relu1 [shape=square label="ReLU"]
+    hidden [shape=rect height=2 label="Hidden Layer"]
+    relu2 [shape=square label="ReLU"]
+    output [shape=rect height=2 label="Output Layer", color="#00000055", fontcolor="#00000055"]
+    X[shape=square, height=0]
+    y[shape=square, height=0, color="#00000055", fontcolor="#00000055"]
+    
+    X -> input -> relu1 -> hidden -> relu2
+    relu2 -> output -> y [color="#00000055", fontcolor="#00000055"]
+}
+```
+
+## Network Architecture {auto-animate="true"}
+
+```{r}
+#| echo: true
+#| eval: false
+forward = function(x) {
+  x = self$input_layer(x)
+  x = self$ReLU(x)
+  x = self$hidden_layer(x)
+  x = self$ReLU(x)
+  x = self$output_layer(x)
+  
+  return(...)
+}
+```
+
+```{dot}
+digraph feed_forward_network {
+    rankdir="LR"
+    input [shape=rect height=2 label="Input Layer"]
+    relu1 [shape=square label="ReLU"]
+    hidden [shape=rect height=2 label="Hidden Layer"]
+    relu2 [shape=square label="ReLU"]
+    output [shape=rect height=2 label="Output Layer"]
+    X[shape=square, height=0]
+    y[shape=square, height=0, color="#00000055", fontcolor="#00000055"]
+    
+    X -> input -> relu1 -> hidden -> relu2 -> output
+    output -> y [color="#00000055", fontcolor="#00000055"]
+}
+```
+
+## Network Architecture {auto-animate="true"}
+
+```{r}
+#| echo: true
+#| eval: false
+forward = function(x) {
+  x = self$input_layer(x)
+  x = self$ReLU(x)
+  x = self$hidden_layer(x)
+  x = self$ReLU(x)
+  x = self$output_layer(x)
+  
+  return(x)
+}
+```
+
+```{dot}
+digraph feed_forward_network {
+    rankdir="LR"
+    input [shape=rect height=2 label="Input Layer"]
+    relu1 [shape=square label="ReLU"]
+    hidden [shape=rect height=2 label="Hidden Layer"]
+    relu2 [shape=square label="ReLU"]
+    output [shape=rect height=2 label="Output Layer"]
+    X[shape=square, height=0]
+    y[shape=square, height=0]
+    
+    X -> input -> relu1 -> hidden -> relu2 -> output -> y
+}
+```
+
+## Neural Network Module {auto-animate="true"}
+
+```{r}
+#| echo: true
+#| eval: true
+MyNeuralNetwork <- nn_module(
+  initialize = function(input_dim, hidden_dim, output_dim) {
+    self$input_dim=input_dim
+    self$hidden_dim=hidden_dim
+    self$output_dim=output_dim
+    self$input_layer=nn_linear(input_dim, hidden_dim)
+    self$hidden_layer=nn_linear(hidden_dim, hidden_dim)
+    self$output_layer=nn_linear(hidden_dim, output_dim)
+    self$ReLU=nn_relu()
+  },
+  
+  forward = function(...) {
+    # network architecture
+    return(...)
+  }
+)
+```
+
+## Neural Network Module {auto-animate="true"}
+
+```{r}
+#| echo: true
+#| eval: true
+MyNeuralNetwork <- nn_module(
+  initialize = function(input_dim, hidden_dim, output_dim) {
+    self$input_dim=input_dim
+    self$hidden_dim=hidden_dim
+    self$output_dim=output_dim
+    self$input_layer=nn_linear(input_dim, hidden_dim)
+    self$hidden_layer=nn_linear(hidden_dim, hidden_dim)
+    self$output_layer=nn_linear(hidden_dim, output_dim)
+    self$ReLU=nn_relu()
+  },
+  
+  forward = function(x) {
+    x = self$input_layer(x)
+    x = self$ReLU(x)
+    x = self$hidden_layer(x)
+    x = self$ReLU(x)
+    x = self$output_layer(x)
+    
+    return(x)
+  }
+)
+```
+
+## Training, Validation, and Test Data
+
+- Train model with training data
+- Validate model with validation data
+  - e.g. compare models with different layers, nodes, etc.
+- Test accuracy of model predictions with test data
+  - indicates how well it will predict new data
+  - indicates if model is overfitting to training data
+- Need a lot of data
+  - 80% train, 10% validate, 10% test
+  - Tricky and possibly not feasible with small data sets
+
+## Simulate training and validation data
+
+::::: columns
+::: {.column width="40%"}
+- `torch` uses tensors
+- Use default float32 data type
+- Use `unsqueeze(-1)` function
+  - if X = 1 predictor
+  - if y = 1 outcome
+:::
+
+::: {.column width="60%"}
+```{r}
+#| echo: true
+#| eval: true
+n_train <- 10000
+n_validate <- 1000
+dtype <- torch_float32()
+
+data <- simulate_data(n_train)
+X_train <- torch_tensor(data$X, dtype=dtype)$unsqueeze(-1)
+y_train <- torch_tensor(data$y, dtype=dtype)$unsqueeze(-1)
+
+data <- simulate_data(n_validate)
+X_validate <- torch_tensor(data$X, dtype=dtype)$unsqueeze(-1)
+y_validate <- torch_tensor(data$y, dtype=dtype)$unsqueeze(-1)
+```
+:::
+:::::
+
+## Create our model
+
+```{r}
+#| eval: true
+#| echo: true
+
+input_dim <- X_train$shape[2]
+output_dim <- y_train$shape[2]
+hidden_dim <- 5
+
+neural_network <- MyNeuralNetwork(input_dim, hidden_dim, output_dim)
+
+neural_network
+```
+
+## Optimization
+
+- Specify how the model should learn
+- We'll use "stochastic gradient decent"
+  - Must tell it what parameters to optimize
+  - How fast should it learn? (typically 0.01 or 0.001)
+    - As high as you can get it without errors
+    - small learning rates can be slow
+    - large learning rates can lead to\
+      💥"exploding gradients" 💥
+      - or non-convergence
+
+## Optimization
+
+```{r}
+#| eval: false
+#| echo: true
+params <- neural_network$parameters
+lr <- 0.01
+optimizer <- optim_sgd(params=params, lr=lr)
+```
+
+## Loss Function
+
+- Specify what makes a good predictive model
+- Mean squared error (i.e. Sum-of-squares) $$\text{MSE} = \frac{1}{n}\sum_{i=1}^n (y_i-\hat{y}_i)^2$$
+
+```{r}
+#| eval: false
+#| echo: true
+loss <- nn_mse_loss()
+```
+
+## Training the model
+
+- Model needs to "review the data" many times
+- Epochs
+- Many until it stops learning from the data
+- Use a for-loop
+
+```{r}
+#| eval: false
+#| echo: true
+n_epochs <- 10000
+epochs <- seq(n_epochs)
+
+for (epoch in epochs) {
+  # learn from the data
+}
+
+```
+
+## A single epoch of learning {auto-animate="true"}
+
+::::: columns
+::: {.r-fit-text .column width="50%"}
+- Feed our predictors $X$ to our model
+  - get a prediction
+- [Calculate how good that prediction is]{style="opacity:0.2"}
+  - [i.e. the loss]{style="opacity:0.2"}
+- [Calculate how much and in what direction to change each parameter]{style="opacity:0.2"}
+- [Change each parameter]{style="opacity:0.2"}
+:::
+
+::: {.column width="\"50%"}
+```{r}
+#| eval: false
+#| echo: true
+#| code-line-numbers: "1"
+pred = neural_network(X_train)
+loss = loss_fn(pred, y_train)
+loss$backward()
+optimizer$step()
+```
+:::
+:::::
+
+## A single epoch of learning {auto-animate="true"}
+
+::::: columns
+::: {.r-fit-text .column width="50%"}
+- [Feed our predictors $X$ to our model]{style="opacity:0.2"}
+  - [get a prediction]{style="opacity:0.2"}
+- Calculate how good that prediction is
+  - i.e. the loss
+- [Calculate how much and in what direction to change each parameter]{style="opacity:0.2"}
+- [Change each parameter]{style="opacity:0.2"}
+:::
+
+::: {.column width="\"50%"}
+```{r}
+#| eval: false
+#| echo: true
+#| code-line-numbers: "2"
+pred = neural_network(X_train)
+loss = loss_fn(pred, y_train)
+loss$backward()
+optimizer$step()
+```
+:::
+:::::
+
+## A single epoch of learning {auto-animate="true"}
+
+::::: columns
+::: {.r-fit-text .column width="50%"}
+- [Feed our predictors $X$ to our model]{style="opacity:0.2"}
+  - [get a prediction]{style="opacity:0.2"}
+- [Calculate how good that prediction is]{style="opacity:0.2"}
+  - [i.e. the loss]{style="opacity:0.2"}
+- Calculate how much and in what direction to change each parameter
+- [Change each parameter]{style="opacity:0.2"}
+:::
+
+::: {.column width="\"50%"}
+```{r}
+#| eval: false
+#| echo: true
+#| code-line-numbers: "3"
+pred = neural_network(X_train)
+loss = loss_fn(pred, y_train)
+loss$backward()
+optimizer$step()
+```
+:::
+:::::
+
+## A single epoch of learning {auto-animate="true"}
+
+::::: columns
+::: {.r-fit-text .column width="50%"}
+- [Feed our predictors $X$ to our model]{style="opacity:0.2"}
+  - [get a prediction]{style="opacity:0.2"}
+- [Calculate how good that prediction is]{style="opacity:0.2"}
+  - [i.e. the loss]{style="opacity:0.2"}
+- [Calculate how much and in what direction to change each parameter]{style="opacity:0.2"}
+- Change each parameter
+:::
+
+::: {.column width="\"50%"}
+```{r}
+#| eval: false
+#| echo: true
+#| code-line-numbers: "4"
+pred = neural_network(X_train)
+loss = loss_fn(pred, y_train)
+loss$backward()
+optimizer$step()
+```
+:::
+:::::
+
+## Training Loop {auto-animate="true"}
+
+```{r}
+#| eval: false
+#| echo: true
+
+n_epochs <- 10000
+epochs <- seq(n_epochs)
+
+for (epoch in epochs) {
+  # learn from the data
+}
+
+```
+
+## Training Loop {auto-animate="true"}
+
+```{r}
+#| eval: false
+#| echo: true
+
+n_epochs <- 10000
+epochs <- seq(n_epochs)
+
+for (epoch in epochs) {
+  pred = neural_network(X_train)
+  loss = loss_fn(pred, y_train)
+  loss$backward()
+  optimizer$step()
+}
+
+```
+
+## Training Loop {auto-animate="true"}
+
+```{r}
+#| eval: false
+#| echo: true
+
+n_epochs <- 10000
+epochs <- seq(n_epochs)
+
+train_loss <- numeric(n_epochs)
+
+for (epoch in epochs) {
+  pred = neural_network(X_train)
+  loss = loss_fn(pred, y_train)
+  loss$backward()
+  optimizer$step()
+  
+  train_loss[epoch] <- loss$item()
+}
+
+```
+
+## Training Loop {auto-animate="true"}
+
+```{r}
+#| eval: false
+#| echo: true
+
+n_epochs <- 10000
+epochs <- seq(n_epochs)
+train_loss <- numeric(n_epochs)
+valid_loss <- numeric(n_epochs)
+
+for (epoch in epochs) {
+  pred = neural_network(X_train)
+  loss = loss_fn(pred, y_train)
+  loss$backward()
+  optimizer$step()
+  
+  train_loss[epoch] <- loss$item()
+    
+  with_no_grad(
+    code = {
+      validation_pred = neural_network(X_validate)
+      validation_loss = loss_fn(validation_pred, y_validate)
+      valid_loss[epoch] = validation_loss$item()
+    }
+  )
+}
+
+```
+
+## Training Loop {auto-animate="true"}
+
+```{r}
+#| eval: false
+#| echo: true
+
+n_epochs <- 10000
+epochs <- seq(n_epochs)
+train_loss <- numeric(n_epochs)
+valid_loss <- numeric(n_epochs)
+
+for (epoch in epochs) {
+  pred = neural_network(X_train)
+  loss = loss_fn(pred, y_train)
+  loss$backward()
+  optimizer$step()
+  
+  train_loss[epoch] <- loss$item()
+    
+  with_no_grad(
+    code = {
+      validation_pred = neural_network(X_validate)
+      validation_loss = loss_fn(validation_pred, y_validate)
+      valid_loss[epoch] = validation_loss$item()
+    }
+  )
+  
+  if (epoch %% 500 == 0) {
+    cat(
+      "Epoch:", epoch, 
+      ", Training MSE:", round(loss$item(),3), 
+      ", Validation MSE:", round(validation_loss$item(), 3),
+      "\n"
+    )
+  }
+}
+
+```
+
+## Classification {auto-animate="true"}
+
+```{dot}
+digraph feed_forward_network {
+    rankdir="LR"
+    input [shape=rect height=2 label="Input Layer"]
+    relu1 [shape=square label="ReLU"]
+    hidden [shape=rect height=2 label="Hidden Layer"]
+    relu2 [shape=square label="ReLU"]
+    output [shape=rect height=2 label="Output Layer"]
+    X[shape=square, height=0]
+    y[shape=square, height=0]
+    
+    X -> input -> relu1 -> hidden -> relu2 -> output -> y
+}
+```
+
+## Classification {auto-animate="true"}
+
+```{dot}
+digraph feed_forward_network {
+    rankdir="LR"
+    input [shape=rect height=2 label="Input Layer"]
+    relu1 [shape=square label="ReLU"]
+    hidden [shape=rect height=2 label="Hidden Layer"]
+    relu2 [shape=square label="ReLU"]
+    output [shape=rect height=2 label="Output Layer"]
+    X[shape=square, height=0]
+    y[shape=square, height=0, label="Pr(y=k)"]
+    sigmoid[shape=square, label="Squish"]
+    
+    X -> input -> relu1 -> hidden -> relu2 -> output -> sigmoid -> y
+}
+```
+
+## Classification
+
+::::: columns
+::: {.r-fit-text .column width="50%"}
+- Binary outcomes $\rightarrow$ Sigmoid $$  \text{Sigmoid}(x) = \frac{1}{1+e^{-x}}
+    $$
+- Multi-class outputs $\rightarrow$ Softmax $$  \text{Softmax}(x) = \frac{e^x}{\sum_i^K e^{x_i}}
+    $$
+:::
+
+::: {.r-fit-text .column width="50%"}
+- Cross-entropy loss function, where $\hat{y}_k = \Pr(y=k)$
+
+$$\text{Cross-Entropy}(\hat{y}, y) = -\sum_k^K y\log(\hat{y}_k)$$
+:::
+:::::
+
+## How many nodes for hidden layer?
+
+- Too few $\rightarrow$ underfitting. Too many $\rightarrow$ overfitting
+- No standard
+  - Somewhere between number of inputs and number of outputs
+- Start with a large number (e.g. 100, 500)
+  - compare to models with fewer
+  - use search algorithms
+  - use pruning algorithms
+  - use regularization
+
+## How many hidden layers
+
+- If data are linearly separable $\rightarrow$ 0
+- Most problems can be resolved with one hidden layer
+  - Universal Approximators $\rightarrow$ Hornik et al. (1989)
+- Deeper networks
+  - better approximate more complex functions with same number of parameters
+    - Yosinski et al. (2014)
+  - learn multiple layers of abstraction
+    - Bengio & Delalleau (2011)
+  - more difficult to train
+
+## Thoughts on architecture - Gori et al. (2023)
+
+- Hidden layers form a representation of our inputs
+- If you have 1 hidden layer
+  - could have billions or infinity number of nodes
+  - one node per possible input
+- Network is just "memorizing" each input-output pairing
+  - representation is essentially just a copy of the inputs
+- Nodes are like memory capacity in this sense
+
+## Thoughts on architecture - Gori et al. (2023)
+
+- Ideally, our representations are learned in parts
+  - the network can then use combinations of parts to represent a particular input
+  - less to "memorize"
+
+## Thoughts on architecture - Gori et al. (2023)
+
+- We can force our network to learn more complex representations with deeper networks
+  - i.e. more hidden layers
+  - representation becomes distributed across interacting nodes rather than simply copied
+  - Possibly use fewer nodes and therefore fewer parameters
+    - may be useful with limited training data
+- Necessary for tasks requiring abstraction
+
+## Transfer learning
+
+- Networks tend to learn general concepts at lower levels
+  - i.e. layers closer to input layer
+  - e.g. edges or color shades
+  - Yosinski et al. (2014)
+- Learn specific connections between concepts and outcome at top layer
+- Networks trained on one task (e.g. classifying images of rocks)
+- lower layers should generalize to images of other objects
+- keep lower layers and re-train top layer for new task
+- requires substantially less training
+
+## A bar napkin idea
+
+- Sanders and Nosofsky (2020)
+  - Train CNN on MDS factors for natural images of rocks - essentially train a model to see and classify rocks the way humans do
+
+![](images/sanders-and-nosofsky-2020.png)
+
+## A bar napkin idea
+
+- We can do the same thing with XAI displays
+  - Study 1
+    - get qualitative data for natural categories of e.g. Shapley overlays
+    - create dimensions based on those categories
+  - Study 2
+    - get large sample to rate images along those dimensions
+    - conduct MDS and get factor scores for each image
+  - Study 3
+    - train CNN f: Image -\> MDS scores
+    - Effectively get a model that interprets XAI the way humans do
+  - Pair this with other studies looking at performance or preference
+    - Now engineered a model that can predict which images should be displayed with XAI "A" vs "B"
