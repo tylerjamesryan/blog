@@ -6,8 +6,8 @@ format:
     embed-resources: true
     toc: false
 editor: visual
-
 ---
+
 ## About
 
 Welcome to my personal website.
@@ -15,6 +15,7 @@ Welcome to my personal website.
 ## Blog Posts
 
 - [Priors on Outcome Variance](published/recipes/linear-regression-w-prior-on-total-outcome-variance.html)
+- [Amortized Inference in R](published/amortized-inference/amortized-inference-in-R.html)
 
 ## Presentations
 
